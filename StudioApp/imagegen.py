@@ -5,7 +5,8 @@ from pydantic import BaseModel,Field
 from typing import Literal
 class Entry(BaseModel):
     sceneTitle:str=""
-    visualMethod:Literal["inherit","cloud","commons","fact_card"]="inherit"
+    visualMethod:Literal["inherit","cloud","commons","fact_card","historical_timeline","comparison_graphic"]="inherit"
+    visualData:dict=Field(default_factory=dict)
     searchKeywords:str=""
     alternativeQueries:str=Field("",max_length=2000)
     geography:str=Field("",max_length=200)
@@ -20,7 +21,7 @@ class Entry(BaseModel):
     text:str=''
     animation:str='static'
 class Production(BaseModel):
-    visualMethod:Literal["cloud","commons","fact_card"]="commons"
+    visualMethod:Literal["cloud","commons","fact_card","historical_timeline","comparison_graphic"]="commons"
     schemaVersion:str="1.0"
     period:str=""
     language:str="en"
@@ -46,7 +47,7 @@ def atomic_json(p,data):
 def load(p):
     f=p/'Production.json';return Production(**json.loads(f.read_text(encoding='utf8'))) if f.exists() else None
 def existing(p,e):return [f for f in (p/'Images').glob('*') if f.is_file() and f.stem.lower()==key(p,e).lower() and f.suffix.lower() in {'.png','.jpg','.jpeg','.webp'}]
-def fingerprint(e,ratio,method="cloud"):return hashlib.sha256(json.dumps([e.imagePrompt,e.heading,e.subheading,ratio,e.visualMethod,e.searchKeywords,e.alternativeQueries,e.geography,e.candidateId,e.factCardFallback,e.useMetMuseum,method],ensure_ascii=False).encode()).hexdigest()
+def fingerprint(e,ratio,method="cloud"):return hashlib.sha256(json.dumps([e.imagePrompt,e.heading,e.subheading,ratio,e.visualMethod,e.searchKeywords,e.alternativeQueries,e.geography,e.candidateId,e.factCardFallback,e.useMetMuseum,e.visualData,method],ensure_ascii=False).encode()).hexdigest()
 def records(p):
     f=p/'ImageGenerated.json';return json.loads(f.read_text(encoding='utf8')) if f.exists() else {}
 def status(p,e,ratio,method="cloud"):
@@ -80,7 +81,7 @@ def generate(p,e,ratio,cancel,method="cloud",period="",refresh=False,nonai=False
     default_method=method
     method=e.visualMethod if e.visualMethod!="inherit" else method
     provenance={}
-    if nonai and method not in ("commons","fact_card"):raise RuntimeError("Non-AI job cannot use cloud providers")
+    if nonai and method not in ("commons","fact_card","historical_timeline","comparison_graphic"):raise RuntimeError("Non-AI job cannot use cloud providers")
     if method=="commons":
         from historical_library import acquire
         from historical_candidates import discover
@@ -110,6 +111,9 @@ def generate(p,e,ratio,cancel,method="cloud",period="",refresh=False,nonai=False
                 log("No eligible candidate; explicit fact card fallback enabled")
                 data,provenance=fact_card(e,ratio)
             else:raise RuntimeError("No usable historical candidate; revise keywords or select another image")
+    elif method in ("historical_timeline","comparison_graphic"):
+        from local_graphics import render
+        data,provenance=render(e,ratio,method)
     elif method=="fact_card":data,provenance=fact_card(e,ratio)
     elif method=="cloud":data=fetch(p.name,e,ratio)
     else:raise RuntimeError("Unknown visual method")
