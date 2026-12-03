@@ -9,6 +9,7 @@ class Entry(BaseModel):
     searchKeywords:str=""
     alternativeQueries:str=Field("",max_length=2000)
     geography:str=Field("",max_length=200)
+    factCardFallback:bool=False
     candidateId:str=Field("",pattern=r"^(?:[0-9]+)?$")
     scene:int=Field(ge=1,le=9999)
     image:int=Field(ge=1,le=3)
@@ -70,7 +71,7 @@ def overlay(im,e,ratio):
         y+=12
     return im
 
-def generate(p,e,ratio,cancel,method="cloud",period="",refresh=False,nonai=False):
+def generate(p,e,ratio,cancel,method="cloud",period="",refresh=False,nonai=False,log=print):
     from providers import fetch
     old=existing(p,e);name=key(p,e)+'.png';target=p/'Images'/name
     if any(f!=target for f in old):raise RuntimeError('Archive alternate-format image before regeneration')
@@ -83,14 +84,24 @@ def generate(p,e,ratio,cancel,method="cloud",period="",refresh=False,nonai=False
         from historical_library import acquire
         from historical_candidates import discover
         result=discover(p,e,period,refresh)
+        log("Queries: "+str(result["queries"])+"; eligible candidates: "+str(len(result["candidates"])))
+        for warning in result.get("warnings",[]):log("Search warning: "+warning)
         candidates=result["candidates"]
         if e.candidateId:candidates=[c for c in candidates if c["id"]==e.candidateId]
+        if not e.candidateId:candidates=[c for c in candidates if c["score"]>=45]
         for candidate in candidates:
             if cancel():raise RuntimeError("Cancelled")
             try:
                 data,provenance=acquire(candidate,p,key(p,e),cancel);break
-            except (ValueError,OSError):continue
-        else:raise RuntimeError("No usable historical candidate; revise keywords or select another image")
+            except (ValueError,OSError,RuntimeError) as exc:
+                if cancel():raise
+                log("Rejected "+candidate["id"]+": "+str(exc))
+                continue
+        else:
+            if e.factCardFallback and not e.candidateId:
+                log("No eligible candidate; explicit fact card fallback enabled")
+                data,provenance=fact_card(e,ratio)
+            else:raise RuntimeError("No usable historical candidate; revise keywords or select another image")
     elif method=="fact_card":data,provenance=fact_card(e,ratio)
     elif method=="cloud":data=fetch(p.name,e,ratio)
     else:raise RuntimeError("Unknown visual method")
