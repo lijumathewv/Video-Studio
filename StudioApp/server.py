@@ -480,7 +480,8 @@ def retry_job(jid:str):
         from imagegen import Entry
         settings['refreshSearch']=True
         from providers import check_budget
-        entries=[Entry(**e) for e in settings['entries'][old.get('current',0):]]
+        failed={line.split(' FAILED: ',1)[0] for line in old.get('lines',[]) if ' FAILED: ' in line}
+        entries=[Entry(**e) for i,e in enumerate(settings['entries']) if i>=old.get('current',0) or image_key(p,Entry(**e)) in failed]
         if not entries:raise HTTPException(400,'No unfinished images')
         try:
             cloud=[e for e in entries if (e.visualMethod if e.visualMethod!='inherit' else settings.get('visualMethod','cloud'))=='cloud']
