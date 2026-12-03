@@ -65,6 +65,9 @@ def validate_candidate(candidate):
         candidate.get("license_url","").rstrip("/") ==
         "https://creativecommons.org/licenses/by/"+match.group(1)):
         raise ValueError("Unsupported licence")
+    if re.fullmatch(r"met:[0-9]+",str(candidate.get("id",""))):
+        if license!="CC0" or urllib.parse.urlsplit(candidate.get("url","")).netloc!="images.metmuseum.org" or not candidate.get("url","").startswith("https://") or not candidate.get("source","").startswith("https://www.metmuseum.org/art/collection/search/"):raise ValueError("Invalid Met provenance")
+        return
     if not re.fullmatch(r"[0-9]+", str(candidate.get("id",""))):
         raise ValueError("Invalid Commons page ID")
     u = urllib.parse.urlsplit(candidate.get("url",""))
@@ -102,7 +105,7 @@ def acquire(candidate, project, current_key, cancel=lambda:False):
         raise ValueError("Identical image already used in this project")
     if cancel():
         raise RuntimeError("Cancelled")
-    return data, dict(candidate, original_digest=digest, method="commons")
+    return data, dict(candidate, original_digest=digest, method=candidate.get("provider","commons"))
 
 def remember(data, metadata):
     """Call only after explicit approval of the saved project image."""
