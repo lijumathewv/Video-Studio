@@ -402,7 +402,7 @@ def image_enqueue(pid:str,r:Generate):
             cloud=[e for e in entries if (e.visualMethod if e.visualMethod!='inherit' else d.visualMethod)=='cloud']
             if cloud:check_budget(pid,cloud)
         except RuntimeError as e:raise HTTPException(400,str(e))
-        j=dict(id=uuid.uuid4().hex,project=pid,kind='imagegen',status='queued',lines=[],current=0,total=len(entries),created=time.time(),settings=dict(backend='linux',mode=r.mode,ratio=d.aspectRatio,visualMethod=d.visualMethod,entries=[e.model_dump() for e in entries]));put(j);return j
+        j=dict(id=uuid.uuid4().hex,project=pid,kind='imagegen',status='queued',lines=[],current=0,total=len(entries),created=time.time(),settings=dict(backend='linux',mode=r.mode,ratio=d.aspectRatio,visualMethod=d.visualMethod,period=d.period,visualTab=r.visualTab,refreshSearch=r.refreshSearch,entries=[e.model_dump() for e in entries]));put(j);return j
 @app.post('/api/images/{pid}/approve/{name}')
 def approve_image(pid:str,name:str):
     p=existing(pid);d=load_production(p)
@@ -413,7 +413,16 @@ def approve_image(pid:str,name:str):
         old=existing_image(p,e)
         if len(old)!=1:raise HTTPException(400,'Expected exactly one image')
         import hashlib
+        from historical_library import remember, normalized, export_attribution
+        prior=image_records(p).get(name,{})
+        meta=prior.get('provenance',{})
+        if meta.get('id') and meta.get('original_digest'):
+            original=p/'OriginalImages'/(name+'.png')
+            if not original.is_file() or prior.get('sha')!=hashlib.sha256(old[0].read_bytes()).hexdigest():raise HTTPException(409,'Image changed; regenerate before approving provenance')
+            try:remember(normalized(original.read_bytes()),meta)
+            except ValueError as exc:raise HTTPException(400,str(exc))
         r=image_records(p);r[name]={**r.get(name,{}),'key':image_fingerprint(e,d.aspectRatio,d.visualMethod),'sha':hashlib.sha256(old[0].read_bytes()).hexdigest(),'approved':True};atomic_json(p/'ImageGenerated.json',r)
+        export_attribution(p)
     return image_script(pid)
 
 
@@ -467,6 +476,7 @@ def retry_job(jid:str):
         settings['entries']=[e.model_dump() for e in entries];total=len(entries)
     elif kind=='imagegen':
         from imagegen import Entry
+        settings['refreshSearch']=True
         from providers import check_budget
         entries=[Entry(**e) for e in settings['entries'][old.get('current',0):]]
         if not entries:raise HTTPException(400,'No unfinished images')
@@ -505,5 +515,24 @@ def source_update(pid:str,s:Source):
                     pairs.append((f,dest))
             for f,dest in pairs:atomic_copy(f,dest)
             return info
+
+@app.post('/api/historical/{pid}/search/{name}')
+def historical_search(pid:str,name:str,refresh:bool=False):
+    from historical_candidates import discover
+    p=existing(pid);d=load_production(p)
+    e=next((e for e in d.entries if image_key(p,e)==name),None) if d else None
+    if not e:raise HTTPException(404,'Entry missing')
+    if (e.visualMethod if e.visualMethod!='inherit' else d.visualMethod)!='commons':raise HTTPException(400,'Select Commons visual method')
+    try:return discover(p,e,d.period,refresh)
+    except (ValueError,OSError,RuntimeError) as exc:raise HTTPException(502,str(exc))
+
+@app.get('/api/historical/{pid}/attribution/{format}')
+def historical_credits(pid:str,format:Literal['txt','json']):
+    p=existing(pid)
+    with lock:
+        if any(j['project']==pid and j['status'] in ('queued','running') for j in jobs.values()):raise HTTPException(409,'Project busy')
+        from historical_library import export_attribution
+        export_attribution(p)
+    return FileResponse(p/('Attribution.'+format),filename=pid+'-Attribution.'+format)
 
 if (Path(__file__).parent/'frontend/dist').is_dir(): app.mount('/',StaticFiles(directory=Path(__file__).parent/'frontend/dist',html=True),name='ui')
