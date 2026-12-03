@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "1.0",
+  "videoId": "IH-TEST-060",
+  "title": "Life in a Chalcolithic Village",
+  "videoType": "long",
+  "period": "c. 1900–1000 BCE",
+  "language": "en",
+  "aspectRatio": "16:9",
+  "voice": "bm_george",
+  "speed": 0.95,
+  "entries": [
+    {
+      "scene": 1,
+      "image": 1,
+      "heading": "A RURAL WORLD",
+      "subheading": "Farming communities in ancient India",
+      "imagePrompt": "A historically plausible Chalcolithic village in western India, mud dwellings and cultivated fields, morning light, cinematic documentary realism, empty upper area, no text or watermark",
+      "text": "Many ancient communities lived in rural settlements and depended on agriculture.",
+      "animation": "slow_zoom_in"
+    },
+    {
+      "scene": 1,
+      "image": 2,
+      "heading": "COPPER AND STONE",
+      "subheading": "Tools shaped everyday life",
+      "imagePrompt": "Close view of a craftsperson making a simple copper tool beside stone implements and earthen pottery, cinematic documentary realism, empty upper area, no text or watermark",
+      "text": "Copper and stone tools were used alongside one another in many Chalcolithic communities.",
+      "animation": "slow_zoom_in"
+    },
+    {
+      "scene": 1,
+      "image": 3,
+      "heading": "TRACES OF THE PAST",
+      "subheading": "Archaeology reveals everyday activities",
+      "imagePrompt": "Archaeological excavation of ancient pottery fragments and house foundations, careful documentary reconstruction, cinematic documentary realism, empty upper area, no text or watermark",
+      "text": "Pottery and settlement remains help archaeologists reconstruct aspects of everyday life.",
+      "animation": "slow_zoom_in"
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+# v0.6.7 development candidate
+Upgrade in place from v0.6.6. Preserve .env and external data/projects. Stop jobs and scheduled worker before rebuilding. No storage migration.
+Non-AI Visuals is the default subtab. AI provider controls are only in AI Generation. Both share script, selection and inventory. Generation filters effective methods on both client and server; assign methods before generating. Commons searches up to three keyword variants and permits public domain, CC0 and selected CC BY licenses with creator and license URL. Provenance records include changes; review relevance and license and include required credits in published video/description. CC BY-SA not automatically accepted. No paid fallback.
+Pending: museum integrations, candidate picker, duplicate avoidance, maps, timelines, advanced infographics, local AI, automatic credit export, worker recovery, CI. Live Docker and Wikimedia tests not performed. Existing worker startup behavior unchanged.

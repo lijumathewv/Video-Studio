@@ -1,0 +1,8 @@
+import React,{useEffect,useState} from 'react';
+export default function ModelPicker({provider,model,onChange,api}:{provider:string,model:string,onChange:(v:string)=>void,api:any}){
+ const [data,D]=useState<any>(null),[query,Q]=useState(''),[manual,M]=useState(false),[revision,R]=useState(0);
+ useEffect(()=>{let alive=true;D(null);api('ai/models/'+encodeURIComponent(provider)+(revision?'?refresh=true':'')).then((x:any)=>{if(alive)D(x)}).catch(()=>{if(alive)D({models:[],message:'Unable to retrieve models',source:'error'})});return()=>{alive=false}},[provider,revision]);
+ const rows=(data?.models||[]).filter((x:any)=>(x.name+' '+x.id).toLowerCase().includes(query.toLowerCase()));
+ const selected=data?.models?.find((x:any)=>x.id===model);
+ return <div><label>Image model search<input value={query} onChange={e=>Q(e.target.value)} placeholder="Search model name or ID"/></label><label>Model ID<select value={model} onChange={e=>onChange(e.target.value)}><option value="">Select model</option>{model&&!rows.some((x:any)=>x.id===model)&&<option value={model}>{model} (saved / not in filtered list)</option>}{rows.map((x:any)=><option key={x.id} value={x.id}>{x.name} {x.name!==x.id?'('+x.id+')':''}</option>)}</select></label><button type="button" onClick={()=>R(x=>x+1)}>Refresh models</button><p>{data?data.message:'Retrieving models…'}</p>{selected?.pricing&&<pre>{JSON.stringify(selected.pricing,null,2)}</pre>}<label><input type="checkbox" checked={manual} onChange={e=>M(e.target.checked)}/>Enter model ID manually</label>{manual&&<input value={model} onChange={e=>onChange(e.target.value)}/>}</div>
+}

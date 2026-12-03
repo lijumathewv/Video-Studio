@@ -1,0 +1,47 @@
+name: indian-history-studio
+services:
+  web:
+    build: .
+    networks: [default, tts]
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - '127.0.0.1:${STUDIO_PORT:-8766}:8765'
+    volumes:
+      - ${STUDIO_PROJECTS_ROOT:?Set STUDIO_PROJECTS_ROOT}:/studio/Projects
+      - ${STUDIO_DATA_ROOT:?Set STUDIO_DATA_ROOT}:/data
+      - '${STUDIO_SOURCE_ROOT:-D:/Youtube}:/sources'
+    environment:
+      STUDIO_HOST_SOURCE_ROOT: ${STUDIO_SOURCE_ROOT:-D:/Youtube}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/api/jobs', timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      retries: 5
+    restart: unless-stopped
+    mem_limit: 2g
+  worker:
+    build: .
+    networks: [default, tts]
+    env_file:
+      - path: .env
+        required: false
+    command: [python, worker.py]
+    depends_on:
+      web:
+        condition: service_healthy
+    volumes:
+      - ${STUDIO_PROJECTS_ROOT:?Set STUDIO_PROJECTS_ROOT}:/studio/Projects
+      - ${STUDIO_DATA_ROOT:?Set STUDIO_DATA_ROOT}:/data
+    environment:
+      STUDIO_DB: /data/studio.sqlite3
+      STUDIO_WORKER: linux
+      STUDIO_ALLOW_IMMEDIATE: "0"
+    restart: unless-stopped
+    cpus: 4
+    mem_limit: 4g
+networks:
+  tts:
+    external: true
+    name: indian-history-tts-net
