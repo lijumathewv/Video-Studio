@@ -7,6 +7,9 @@ class Entry(BaseModel):
     sceneTitle:str=""
     visualMethod:Literal["inherit","cloud","commons","fact_card"]="inherit"
     searchKeywords:str=""
+    alternativeQueries:str=Field("",max_length=2000)
+    geography:str=Field("",max_length=200)
+    candidateId:str=Field("",pattern=r"^(?:[0-9]+)?$")
     scene:int=Field(ge=1,le=9999)
     image:int=Field(ge=1,le=3)
     heading:str=Field('',max_length=120)
@@ -31,6 +34,7 @@ class Generate(BaseModel):
     selected:list[str]=Field(default_factory=list)
     visualTab:Literal['nonai','ai']|None=None
     confirmed:bool=False
+    refreshSearch:bool=False
     mode:Literal['idle','immediate']='immediate'
 def key(p,e):return f'{p.name}.{e.scene:02}.{e.image:02}'
 def atomic_json(p,data):
@@ -40,7 +44,7 @@ def atomic_json(p,data):
 def load(p):
     f=p/'Production.json';return Production(**json.loads(f.read_text(encoding='utf8'))) if f.exists() else None
 def existing(p,e):return [f for f in (p/'Images').glob('*') if f.is_file() and f.stem.lower()==key(p,e).lower() and f.suffix.lower() in {'.png','.jpg','.jpeg','.webp'}]
-def fingerprint(e,ratio,method="cloud"):return hashlib.sha256(json.dumps([e.imagePrompt,e.heading,e.subheading,ratio,e.visualMethod,e.searchKeywords,method],ensure_ascii=False).encode()).hexdigest()
+def fingerprint(e,ratio,method="cloud"):return hashlib.sha256(json.dumps([e.imagePrompt,e.heading,e.subheading,ratio,e.visualMethod,e.searchKeywords,e.alternativeQueries,e.geography,e.candidateId,method],ensure_ascii=False).encode()).hexdigest()
 def records(p):
     f=p/'ImageGenerated.json';return json.loads(f.read_text(encoding='utf8')) if f.exists() else {}
 def status(p,e,ratio,method="cloud"):
@@ -66,7 +70,7 @@ def overlay(im,e,ratio):
         y+=12
     return im
 
-def generate(p,e,ratio,cancel,method="cloud"):
+def generate(p,e,ratio,cancel,method="cloud",period="",refresh=False,nonai=False):
     from providers import fetch
     old=existing(p,e);name=key(p,e)+'.png';target=p/'Images'/name
     if any(f!=target for f in old):raise RuntimeError('Archive alternate-format image before regeneration')
@@ -74,9 +78,22 @@ def generate(p,e,ratio,cancel,method="cloud"):
     default_method=method
     method=e.visualMethod if e.visualMethod!="inherit" else method
     provenance={}
-    if method=="commons":data,provenance=commons(e.searchKeywords or e.heading)
+    if nonai and method not in ("commons","fact_card"):raise RuntimeError("Non-AI job cannot use cloud providers")
+    if method=="commons":
+        from historical_library import acquire
+        from historical_candidates import discover
+        result=discover(p,e,period,refresh)
+        candidates=result["candidates"]
+        if e.candidateId:candidates=[c for c in candidates if c["id"]==e.candidateId]
+        for candidate in candidates:
+            if cancel():raise RuntimeError("Cancelled")
+            try:
+                data,provenance=acquire(candidate,p,key(p,e),cancel);break
+            except (ValueError,OSError):continue
+        else:raise RuntimeError("No usable historical candidate; revise keywords or select another image")
     elif method=="fact_card":data,provenance=fact_card(e,ratio)
-    else:data=fetch(p.name,e,ratio)
+    elif method=="cloud":data=fetch(p.name,e,ratio)
+    else:raise RuntimeError("Unknown visual method")
     import io
     with Image.open(io.BytesIO(data)) as im:
         im.load(); original=im.convert('RGB'); final=overlay(original,e,ratio)
@@ -86,3 +103,6 @@ def generate(p,e,ratio,cancel,method="cloud"):
         a=Path(d)/'original.png';b=Path(d)/'final.png';original.save(a);final.save(b)
         digest=hashlib.sha256(b.read_bytes()).hexdigest();a.replace(p/'OriginalImages'/name);b.replace(target)
     r=records(p);r[key(p,e)]={'key':fingerprint(e,ratio,default_method),'sha':digest,'approved':False,'provenance':provenance};atomic_json(p/'ImageGenerated.json',r)
+
+    from historical_library import export_attribution
+    export_attribution(p)
