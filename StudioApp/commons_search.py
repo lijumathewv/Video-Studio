@@ -6,12 +6,34 @@ import re
 import sqlite3
 import time
 import urllib.parse
+import urllib.error
+from email.utils import parsedate_to_datetime
 from contextlib import closing
 from queue_store import DB
 from visuals import request
 
 API = "https://commons.wikimedia.org/w/api.php"
 TTL = 86400
+
+def reserve_request():
+    with closing(sqlite3.connect(DB,timeout=30)) as c, c:
+        c.execute('CREATE TABLE IF NOT EXISTS commons_throttle (id INTEGER PRIMARY KEY, next_at REAL)')
+        c.execute('BEGIN IMMEDIATE')
+        row=c.execute('SELECT next_at FROM commons_throttle WHERE id=1').fetchone()
+        now=time.time(); next_at=row[0] if row else now
+        if next_at-now>10:raise RuntimeError('Wikimedia cooldown active; retry later')
+        slot=max(now,next_at)
+        c.execute('INSERT OR REPLACE INTO commons_throttle VALUES (1,?)',(slot+3,))
+    time.sleep(max(0,slot-time.time()))
+
+def cooldown(exc):
+    raw=exc.headers.get('Retry-After','') if exc.headers else ''
+    try:delay=float(raw)
+    except ValueError:
+        try:delay=parsedate_to_datetime(raw).timestamp()-time.time()
+        except (ValueError,TypeError,OverflowError):delay=120
+    with closing(sqlite3.connect(DB,timeout=30)) as c,c:
+        c.execute('INSERT OR REPLACE INTO commons_throttle VALUES (1,?)',(time.time()+max(60,delay),))
 STOP = set("the a an of in on and or for to with from by is are image photo".split())
 
 def tokens(value):
@@ -78,7 +100,12 @@ def fetch_query(q, refresh=False):
         params = dict(action="query", generator="search", gsrsearch=q,
                       gsrnamespace=6, gsrlimit=30, prop="imageinfo",
                       iiprop="url|extmetadata|mime|size", iiurlwidth=1920, format="json")
-        result = json.loads(request(API+"?"+urllib.parse.urlencode(params), 8000000))
+        reserve_request()
+        try:
+            result = json.loads(request(API+"?"+urllib.parse.urlencode(params), 8000000))
+        except urllib.error.HTTPError as exc:
+            if exc.code==429:cooldown(exc)
+            raise
         if "error" in result:
             raise RuntimeError("Wikimedia search failed: "+str(result["error"].get("code", "")))
         candidates = [x for p in result.get("query", {}).get("pages", {}).values() if (x:=eligible(p))]
@@ -118,6 +145,7 @@ def search(primary, alternatives="", heading="", period="", geography="",
             successful += 1
         except (OSError, ValueError, RuntimeError) as exc:
             errors.append(str(exc))
+            if getattr(exc,"code",None)==429 or "cooldown active" in str(exc):break
             continue
         for candidate in candidates:
             if candidate["id"] in excluded:
