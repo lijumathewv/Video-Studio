@@ -61,11 +61,22 @@ def execute_images(j):
     threading.Thread(target=beat,daemon=True).start()
     try:
         update(stage='image generation')
+        failed=[]
+        def log(line):
+            j['lines'].append(line);update(lines=j['lines'])
         for i,row in enumerate(s['entries']):
             if cancel.is_set():raise RuntimeError('Cancelled')
-            e=Entry(**row);generate(p,e,s['ratio'],cancel.is_set,s.get('visualMethod','cloud'),s.get('period',''),s.get('refreshSearch',False),s.get('visualTab')=='nonai')
-            j['lines'].append(key(p,e)+' generated');update(current=i+1,lines=j['lines'])
-        update(status='completed',stage='completed',finished=time.time())
+            e=Entry(**row)
+            try:
+                log('Processing '+key(p,e))
+                generate(p,e,s['ratio'],cancel.is_set,s.get('visualMethod','cloud'),s.get('period',''),s.get('refreshSearch',False),s.get('visualTab')=='nonai',log)
+                log(key(p,e)+' generated')
+            except Exception as exc:
+                if cancel.is_set() or s.get('visualTab')!='nonai':raise
+                failed.append(key(p,e));log(key(p,e)+' FAILED: '+str(exc))
+            update(current=i+1,lines=j['lines'])
+        if failed:log('FAILED ENTRIES: '+','.join(failed))
+        update(status='failed' if failed else 'completed',stage='partial failure' if failed else 'completed',finished=time.time())
     except Exception as e:
         j['lines'].append(str(e));update(status='cancelled' if cancel.is_set() else 'failed',lines=j['lines'],finished=time.time())
     finally:stop.set()
