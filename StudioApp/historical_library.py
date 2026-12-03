@@ -137,7 +137,7 @@ def search_library(subject, period="", geography="", heading="", exclude=(), lim
         except ValueError:
             continue
         score = relevance(meta, subject, period, geography, heading)
-        if score > 0:
+        if score > 10:
             out.append(dict(meta, score=score, library=True))
     return sorted(out,key=lambda x:(-x["score"],x["id"]))[:max(1,min(30,limit))]
 
@@ -147,6 +147,9 @@ def export_attribution(project):
     for key, record in sorted(records(project).items()):
         meta = record.get("provenance", {})
         if not meta or not any(f.is_file() and f.stem == key for f in (project/"Images").glob("*")):
+            continue
+        matching=[f for f in (project/"Images").glob("*") if f.is_file() and f.stem==key]
+        if len(matching)!=1 or record.get("sha")!=hashlib.sha256(matching[0].read_bytes()).hexdigest():
             continue
         rows.append(dict(image=key, approved=bool(record.get("approved")),
                          **{k:meta.get(k,"") for k in ("title","creator","source","license","license_url","changes","method")}))
