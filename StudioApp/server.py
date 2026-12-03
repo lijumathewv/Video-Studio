@@ -421,7 +421,9 @@ def approve_image(pid:str,name:str):
             if not original.is_file() or prior.get('sha')!=hashlib.sha256(old[0].read_bytes()).hexdigest():raise HTTPException(409,'Image changed; regenerate before approving provenance')
             try:remember(normalized(original.read_bytes()),meta)
             except ValueError as exc:raise HTTPException(400,str(exc))
-        r=image_records(p);r[name]={**r.get(name,{}),'key':image_fingerprint(e,d.aspectRatio,d.visualMethod),'sha':hashlib.sha256(old[0].read_bytes()).hexdigest(),'approved':True};atomic_json(p/'ImageGenerated.json',r)
+        r=image_records(p)
+        if prior.get('sha')!=hashlib.sha256(old[0].read_bytes()).hexdigest():r.pop(name,None)
+        r[name]={**r.get(name,{}),'key':image_fingerprint(e,d.aspectRatio,d.visualMethod),'sha':hashlib.sha256(old[0].read_bytes()).hexdigest(),'approved':True};atomic_json(p/'ImageGenerated.json',r)
         export_attribution(p)
     return image_script(pid)
 
@@ -484,6 +486,11 @@ def retry_job(jid:str):
             cloud=[e for e in entries if (e.visualMethod if e.visualMethod!='inherit' else settings.get('visualMethod','cloud'))=='cloud']
             if cloud:check_budget(pid,cloud)
         except RuntimeError as e:raise HTTPException(400,str(e))
+        latest=load_production(p)
+        if latest:
+            current_entries={image_key(p,e):e for e in latest.entries}
+            entries=[current_entries.get(image_key(p,e),e) for e in entries]
+            if settings.get('visualTab')=='nonai' and any((e.visualMethod if e.visualMethod!='inherit' else settings.get('visualMethod','cloud'))=='cloud' for e in entries):raise HTTPException(400,'Non-AI retry cannot use cloud')
         settings['entries']=[e.model_dump() for e in entries];total=len(entries)
     else:return render(pid,Settings(**settings))
     with lock:
