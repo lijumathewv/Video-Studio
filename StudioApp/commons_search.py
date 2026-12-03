@@ -43,8 +43,9 @@ def plain(value):
     return html.unescape(re.sub(r"<[^>]+>", " ", str(value or ""))).strip()
 
 def queries(primary, alternatives="", heading=""):
-    raw = [primary, *alternatives.splitlines(), heading,
-           " ".join(primary.split()[:5]), " ".join(primary.split()[:3])]
+    raw = [primary, *alternatives.splitlines()]
+    if not any(q.strip() for q in raw):
+        raw = [heading]
     out = []
     for q in raw:
         q = " ".join(q.split())[:200]
@@ -123,8 +124,8 @@ def relevance(candidate, subject, period="", geography="", heading=""):
         words = tokens(value)
         return len(words & corpus)/len(words) if words else 0
     # Missing context is omitted, not treated as evidence of a match.
-    parts = [(30, subject, combined), (25, period, combined),
-             (20, geography, combined), (15, heading or subject, title)]
+    parts = [(45, subject, combined), (15, period, combined),
+             (25, geography, combined), (5, subject, title)]
     total = sum(w for w,v,_ in parts if tokens(v)) + 10
     points = sum(w*overlap(v,c) for w,v,c in parts)
     points += 10*min(1, min(candidate["width"],candidate["height"])/1080)
@@ -157,6 +158,6 @@ def search(primary, alternatives="", heading="", period="", geography="",
     if not successful:
         raise RuntimeError("All Wikimedia searches failed: "+ "; ".join(errors))
     for candidate in found.values():
-        candidate["score"] = relevance(candidate, primary or heading, period, geography, heading)
+        candidate["score"] = max(relevance(candidate, q, period, geography, "") for q in [primary or heading, *candidate["matched_queries"]])
     ranked = sorted(found.values(), key=lambda x: (-x["score"], x["id"]))
     return {"candidates": ranked[:max(1,min(30,limit))], "queries": qs, "warnings": errors}
