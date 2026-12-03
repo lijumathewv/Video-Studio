@@ -45,7 +45,7 @@ def atomic_json(p,data):
 def load(p):
     f=p/'Production.json';return Production(**json.loads(f.read_text(encoding='utf8'))) if f.exists() else None
 def existing(p,e):return [f for f in (p/'Images').glob('*') if f.is_file() and f.stem.lower()==key(p,e).lower() and f.suffix.lower() in {'.png','.jpg','.jpeg','.webp'}]
-def fingerprint(e,ratio,method="cloud"):return hashlib.sha256(json.dumps([e.imagePrompt,e.heading,e.subheading,ratio,e.visualMethod,e.searchKeywords,e.alternativeQueries,e.geography,e.candidateId,method],ensure_ascii=False).encode()).hexdigest()
+def fingerprint(e,ratio,method="cloud"):return hashlib.sha256(json.dumps([e.imagePrompt,e.heading,e.subheading,ratio,e.visualMethod,e.searchKeywords,e.alternativeQueries,e.geography,e.candidateId,e.factCardFallback,method],ensure_ascii=False).encode()).hexdigest()
 def records(p):
     f=p/'ImageGenerated.json';return json.loads(f.read_text(encoding='utf8')) if f.exists() else {}
 def status(p,e,ratio,method="cloud"):
@@ -83,12 +83,19 @@ def generate(p,e,ratio,cancel,method="cloud",period="",refresh=False,nonai=False
     if method=="commons":
         from historical_library import acquire
         from historical_candidates import discover
-        result=discover(p,e,period,refresh)
+        try:
+            result=discover(p,e,period,refresh)
+        except (RuntimeError,OSError,ValueError) as exc:
+            if not e.factCardFallback or e.candidateId or cancel():raise
+            result={"queries":[],"candidates":[],"warnings":[str(exc)]}
         log("Queries: "+str(result["queries"])+"; eligible candidates: "+str(len(result["candidates"])))
         for warning in result.get("warnings",[]):log("Search warning: "+warning)
         candidates=result["candidates"]
         if e.candidateId:candidates=[c for c in candidates if c["id"]==e.candidateId]
-        if not e.candidateId:candidates=[c for c in candidates if c["score"]>=45]
+        if not e.candidateId:
+            for c in candidates:
+                if c["score"]<45:log("Rejected "+c["id"]+" ("+c["title"]+"): relevance "+str(c["score"])+" below 45")
+            candidates=[c for c in candidates if c["score"]>=45]
         for candidate in candidates:
             if cancel():raise RuntimeError("Cancelled")
             try:
