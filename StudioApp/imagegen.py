@@ -10,7 +10,8 @@ class Entry(BaseModel):
     alternativeQueries:str=Field("",max_length=2000)
     geography:str=Field("",max_length=200)
     factCardFallback:bool=False
-    candidateId:str=Field("",pattern=r"^(?:[0-9]+)?$")
+    useMetMuseum:bool=False
+    candidateId:str=Field("",pattern=r"^(?:(?:met:)?[0-9]+)?$")
     scene:int=Field(ge=1,le=9999)
     image:int=Field(ge=1,le=3)
     heading:str=Field('',max_length=120)
@@ -45,7 +46,7 @@ def atomic_json(p,data):
 def load(p):
     f=p/'Production.json';return Production(**json.loads(f.read_text(encoding='utf8'))) if f.exists() else None
 def existing(p,e):return [f for f in (p/'Images').glob('*') if f.is_file() and f.stem.lower()==key(p,e).lower() and f.suffix.lower() in {'.png','.jpg','.jpeg','.webp'}]
-def fingerprint(e,ratio,method="cloud"):return hashlib.sha256(json.dumps([e.imagePrompt,e.heading,e.subheading,ratio,e.visualMethod,e.searchKeywords,e.alternativeQueries,e.geography,e.candidateId,e.factCardFallback,method],ensure_ascii=False).encode()).hexdigest()
+def fingerprint(e,ratio,method="cloud"):return hashlib.sha256(json.dumps([e.imagePrompt,e.heading,e.subheading,ratio,e.visualMethod,e.searchKeywords,e.alternativeQueries,e.geography,e.candidateId,e.factCardFallback,e.useMetMuseum,method],ensure_ascii=False).encode()).hexdigest()
 def records(p):
     f=p/'ImageGenerated.json';return json.loads(f.read_text(encoding='utf8')) if f.exists() else {}
 def status(p,e,ratio,method="cloud"):
