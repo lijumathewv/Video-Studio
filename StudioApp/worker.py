@@ -63,7 +63,7 @@ def execute_images(j):
         update(stage='image generation')
         for i,row in enumerate(s['entries']):
             if cancel.is_set():raise RuntimeError('Cancelled')
-            e=Entry(**row);generate(p,e,s['ratio'],cancel.is_set,s.get('visualMethod','cloud'))
+            e=Entry(**row);generate(p,e,s['ratio'],cancel.is_set,s.get('visualMethod','cloud'),s.get('period',''),s.get('refreshSearch',False),s.get('visualTab')=='nonai')
             j['lines'].append(key(p,e)+' generated');update(current=i+1,lines=j['lines'])
         update(status='completed',stage='completed',finished=time.time())
     except Exception as e:
