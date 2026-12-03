@@ -1,3 +1,11 @@
+## v0.6.8 (acceptance candidate)
+
+- Ranked Wikimedia candidates, alternative queries and SQLite cache.
+- Manual selection and automatic bulk selection, exact duplicate prevention.
+- Approved shared historical library and attribution exports.
+- Non-AI worker guard, retry refresh and GitHub Actions validation.
+- Pending live acceptance and CI verification.
+
 # Changelog
 ## 0.6.6
 - Physical channel project folders and channel metadata.
