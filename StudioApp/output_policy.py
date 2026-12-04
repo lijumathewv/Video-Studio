@@ -1,6 +1,6 @@
 import hashlib,json,subprocess,math
 from pathlib import Path
-VERSION="0.6.7"
+VERSION="0.6.8"
 def destination(p,s):
     return p/'Preview'/f'{p.name}-sample.mp4' if s.limit or s.preview else p/'Output'/f'{p.name}-v{VERSION}.mp4'
 def cache_key(p,s,backend,engine):

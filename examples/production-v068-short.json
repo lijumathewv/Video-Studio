@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "1.0",
+  "videoId": "IH-S-009",
+  "title": "Portrait visual demonstration",
+  "videoType": "short",
+  "aspectRatio": "9:16",
+  "language": "English",
+  "voice": "bm_george",
+  "speed": 0.95,
+  "visualMethod": "fact_card",
+  "entries": [
+    {"scene":1,"image":1,"imagePrompt":"Compatibility prompt","visualMethod":"historical_timeline","heading":"Portrait timeline","subheading":"Layout example","text":"Short narration one.","visualData":{"items":[{"date":"A","detail":"Verified detail"},{"date":"B","detail":"Verified detail"}]}},
+    {"scene":2,"image":1,"imagePrompt":"Compatibility prompt","visualMethod":"fact_card","heading":"Portrait fact card","subheading":"Layout example","text":"Short narration two.","visualData":{"facts":["Author-verified fact"]}}
+  ]
+}
