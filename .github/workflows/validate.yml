@@ -18,6 +18,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install && npm run build
+      - run: npm ci && npm run typecheck && npm run build
         working-directory: StudioApp/frontend
+      - run: STUDIO_PROJECTS_ROOT=/tmp/video-studio-projects STUDIO_DATA_ROOT=/tmp/video-studio-data docker compose config
       - run: docker build -t video-studio-ci .

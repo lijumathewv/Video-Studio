@@ -11,7 +11,7 @@ from storage import ROOT as PROJECTS, locate
 def api(path,data=None):
     req=urllib.request.Request(URL+path,data=json.dumps(data).encode() if data is not None else None,headers={'Content-Type':'application/json'})
     with urllib.request.urlopen(req,timeout=10) as r:return json.load(r)
-host_metrics={}
+host_metrics={};capabilities={'qsv':False,'cpu_fallback':True}
 def monitor():
     import psutil
     class Input(ctypes.Structure):_fields_=[('cbSize',ctypes.c_uint),('dwTime',ctypes.c_uint)]
@@ -23,7 +23,7 @@ def monitor():
             i=Input(ctypes.sizeof(Input),0);ok=ctypes.windll.user32.GetLastInputInfo(ctypes.byref(i));idle=((ctypes.windll.kernel32.GetTickCount()-i.dwTime)&0xffffffff)/1000 if ok else 0
             good=cpu<20 and ram>=4 and ac;since=(since or time.monotonic()) if good else None
             waited=time.monotonic()-since if since else 0
-            host_metrics=dict(cpu=cpu,ram=ram,ac=ac,idle=idle,waited=waited,ready=bool(waited>=300 and idle>=300))
+            host_metrics=dict(cpu=cpu,ram=ram,ac=ac,idle=idle,waited=waited,ready=bool(waited>=300 and idle>=300),**capabilities)
             api('host',host_metrics)
         except Exception as e:print('Monitor:',e,flush=True)
         time.sleep(9)
@@ -60,23 +60,37 @@ def execute_images(j):
             except Exception:pass
     threading.Thread(target=beat,daemon=True).start()
     try:
-        update(stage='image generation')
+        metrics=dict(requested=len(s['entries']),successful=0,failed=0,historical_retrieval=0,local_generation=0,fallback_count=0)
+        results=[]
+        update(stage='image generation',metrics=metrics,results=results)
         failed=[]
         def log(line):
             j['lines'].append(line);update(lines=j['lines'])
         for i,row in enumerate(s['entries']):
             if cancel.is_set():raise RuntimeError('Cancelled')
             e=Entry(**row)
+            requested=e.visualMethod if e.visualMethod!='inherit' else s.get('visualMethod','cloud')
             try:
                 log('Processing '+key(p,e))
-                generate(p,e,s['ratio'],cancel.is_set,s.get('visualMethod','cloud'),s.get('period',''),s.get('refreshSearch',False),s.get('visualTab')=='nonai',log)
+                provenance=generate(p,e,s['ratio'],cancel.is_set,s.get('visualMethod','cloud'),s.get('period',''),s.get('refreshSearch',False),s.get('visualTab')=='nonai',log,s.get('sourcePriorities'),s.get('fallbackMethods'),s.get('visualTemplate'))
+                actual=provenance.get('actual_method') or provenance.get('method') or requested
+                provider=provenance.get('provider') or actual
+                fallback=bool(provenance.get('fallback'))
+                metrics['successful']+=1
+                metrics['fallback_count']+=int(fallback)
+                if provider in {'commons','met','smithsonian','multiple'} or provenance.get('library'):metrics['historical_retrieval']+=1
+                if actual in {'fact_card','historical_timeline','historical_map','historical_collage','comparison_graphic'}:metrics['local_generation']+=1
+                results.append(dict(key=key(p,e),status='completed',requestedMethod=requested,actualMethod=actual,provider=provider,fallback=fallback,fallbackReason=provenance.get('fallback_reason',''),source=provenance.get('source',''),failureReason=''))
                 log(key(p,e)+' generated')
             except Exception as exc:
                 if cancel.is_set() or s.get('visualTab')!='nonai':raise
-                failed.append(key(p,e));log(key(p,e)+' FAILED: '+str(exc))
-            update(current=i+1,lines=j['lines'])
+                failed.append(key(p,e));metrics['failed']+=1
+                results.append(dict(key=key(p,e),status='failed',requestedMethod=requested,actualMethod='',provider='',fallback=False,fallbackReason='',source='',failureReason=str(exc)))
+                log(key(p,e)+' FAILED: '+str(exc))
+            update(current=i+1,lines=j['lines'],metrics=metrics,results=results)
         if failed:log('FAILED ENTRIES: '+','.join(failed))
-        update(status='failed' if failed else 'completed',stage='partial failure' if failed else 'completed',finished=time.time())
+        status='failed' if len(failed)==len(s['entries']) else 'partial_failure' if failed else 'completed_with_fallbacks' if metrics['fallback_count'] else 'completed'
+        update(status=status,stage=status,metrics=metrics,results=results,finished=time.time())
     except Exception as e:
         j['lines'].append(str(e));update(status='cancelled' if cancel.is_set() else 'failed',lines=j['lines'],finished=time.time())
     finally:stop.set()
@@ -149,15 +163,19 @@ def readiness():
     for exe in ('ffmpeg','ffprobe'):subprocess.run([exe,'-version'],stdout=subprocess.DEVNULL,check=True)
     enc=subprocess.check_output(['ffmpeg','-hide_banner','-encoders'],text=True)
     if 'libx264' not in enc:raise RuntimeError('libx264 unavailable')
+    capabilities.update(qsv='h264_qsv' in enc,cpu_fallback=True)
     if not PROJECTS.is_dir():raise RuntimeError('Projects unavailable')
     api('jobs')
-if BACKEND=='windows':threading.Thread(target=monitor,daemon=True).start()
-ready=False
-while True:
-    try:
-        if not ready:
-            readiness();ready=True;print("Worker prerequisites verified",flush=True)
-        j=api('worker/claim',{'backend':BACKEND})
-        if j:execute(j)
-    except Exception as e:print(e,flush=True)
-    time.sleep(5)
+def main():
+    if BACKEND=='windows':threading.Thread(target=monitor,daemon=True).start()
+    ready=False
+    while True:
+        try:
+            if not ready:
+                readiness();ready=True;print("Worker prerequisites verified",flush=True)
+            j=api('worker/claim',{'backend':BACKEND})
+            if j:execute(j)
+        except Exception as e:print(e,flush=True)
+        time.sleep(5)
+
+if __name__=='__main__':main()

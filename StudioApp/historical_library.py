@@ -45,10 +45,9 @@ def used_images(project, current_key):
         if not any(f.is_file() and f.stem == key for f in (project/"Images").glob("*")):
             continue
         meta = record.get("provenance", {})
-        if meta.get("id"):
-            ids.add(str(meta["id"]))
-        if meta.get("original_digest"):
-            hashes.add(meta["original_digest"])
+        for component in [meta,*meta.get("components",[])]:
+            if component.get("id"):ids.add(str(component["id"]))
+            if component.get("original_digest"):hashes.add(component["original_digest"])
     for f in (project/"OriginalImages").glob("*"):
         if f.is_file() and f.stem != current_key and f.suffix.lower() in (".png",".jpg",".jpeg",".webp"):
             try:
@@ -65,8 +64,20 @@ def validate_candidate(candidate):
         candidate.get("license_url","").rstrip("/") ==
         "https://creativecommons.org/licenses/by/"+match.group(1)):
         raise ValueError("Unsupported licence")
+    provider = candidate.get("provider", "commons")
     if re.fullmatch(r"met:[0-9]+",str(candidate.get("id",""))):
-        if license!="CC0" or urllib.parse.urlsplit(candidate.get("url","")).netloc!="images.metmuseum.org" or not candidate.get("url","").startswith("https://") or not candidate.get("source","").startswith("https://www.metmuseum.org/art/collection/search/"):raise ValueError("Invalid Met provenance")
+        source = urllib.parse.urlsplit(candidate.get("source", ""))
+        image = urllib.parse.urlsplit(candidate.get("url", ""))
+        if license not in ("CC0", "CC0 1.0") or image.scheme != "https" or image.hostname != "images.metmuseum.org" or source.scheme != "https" or source.hostname not in ("www.metmuseum.org", "metmuseum.org"):
+            raise ValueError("Invalid Met provenance")
+        return
+    if provider == "smithsonian" or str(candidate.get("id", "")).startswith("smithsonian:"):
+        source = urllib.parse.urlsplit(candidate.get("source", ""))
+        image = urllib.parse.urlsplit(candidate.get("url", ""))
+        valid_source = source.scheme == "https" and bool(source.hostname) and (source.hostname == "si.edu" or source.hostname.endswith(".si.edu"))
+        valid_image = image.scheme == "https" and bool(image.hostname) and (image.hostname == "si.edu" or image.hostname.endswith(".si.edu"))
+        if license not in ("CC0", "CC0 1.0") or not valid_source or not valid_image or len(str(candidate.get("id", ""))) > 252:
+            raise ValueError("Invalid Smithsonian CC0 provenance")
         return
     if not re.fullmatch(r"[0-9]+", str(candidate.get("id",""))):
         raise ValueError("Invalid Commons page ID")
@@ -97,7 +108,7 @@ def acquire(candidate, project, current_key, cancel=lambda:False):
     validate_candidate(candidate)
     ids, hashes = used_images(project, current_key)
     if str(candidate["id"]) in ids:
-        raise ValueError("Commons image already used in this project")
+        raise ValueError("Historical image already used in this project")
     cached = lookup(candidate["id"])
     data = cached[0] if cached else normalized(request(candidate["url"], 30000000))
     digest = digest_image(data)
@@ -154,8 +165,9 @@ def export_attribution(project):
         matching=[f for f in (project/"Images").glob("*") if f.is_file() and f.stem==key]
         if len(matching)!=1 or record.get("sha")!=hashlib.sha256(matching[0].read_bytes()).hexdigest():
             continue
-        rows.append(dict(image=key, approved=bool(record.get("approved")),
-                         **{k:meta.get(k,"") for k in ("title","creator","source","license","license_url","changes","method")}))
+        for component in meta.get("components") or [meta]:
+            rows.append(dict(image=key, approved=bool(record.get("approved")),
+                         **{k:component.get(k,"") for k in ("title","creator","source","license","license_url","changes","method")}))
     atomic_json(project/"Attribution.json", rows)
     lines = ["Image credits: "+project.name, ""]
     for row in rows:

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "1.0",
+  "videoId": "IH-009",
+  "visualMethod": "auto",
+  "sourcePriorities": ["library", "commons", "met", "smithsonian"],
+  "fallbackMethods": ["historical_collage", "historical_map", "historical_timeline", "comparison_graphic", "fact_card"],
+  "visualTemplate": {"accentColor":"#d6b77e"},
+  "entries": [
+    {"scene":1,"image":1,"visualMethod":"auto","searchKeywords":"Mughal miniature painting India","alternativeQueries":"Mughal court painting","geography":"India","candidateId":"","visualData":{"facts":["Replace with verified content"]}},
+    {"scene":1,"image":2,"visualMethod":"commons","searchKeywords":"Mughal manuscript illustration","candidateId":"","visualData":{}},
+    {"scene":1,"image":3,"visualMethod":"historical_collage","visualData":{"queries":["Mughal miniature painting","Mughal architecture photograph"]}},
+    {"scene":2,"image":1,"visualMethod":"historical_map","visualData":{"locations":[{"name":"Example A","lat":10,"lon":70},{"name":"Example B","lat":20,"lon":80}]}},
+    {"scene":2,"image":2,"visualMethod":"historical_timeline","visualData":{"items":[{"date":"A","detail":"Verified detail"},{"date":"B","detail":"Verified detail"}]}},
+    {"scene":2,"image":3,"visualMethod":"comparison_graphic","visualData":{"items":[{"label":"A","detail":"Verified detail"},{"label":"B","detail":"Verified detail"}]}},
+    {"scene":3,"image":1,"visualMethod":"fact_card","visualData":{"facts":["Author-verified fact"]}}
+  ]
+}

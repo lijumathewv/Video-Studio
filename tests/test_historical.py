@@ -6,7 +6,7 @@ from unittest.mock import patch
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"StudioApp"))
 from commons_search import queries, eligible, relevance, search
-from historical_library import normalized, digest_image, remember, lookup
+from historical_library import normalized, digest_image, remember, lookup, acquire, export_attribution
 from PIL import Image
 import io
 
@@ -35,6 +35,19 @@ class HistoricalTests(unittest.TestCase):
             meta=dict(self.candidate(),original_digest=digest_image(data))
             remember(data,meta)
             self.assertEqual(lookup("1")[0],data)
+    def test_duplicate_prevention_and_attribution(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("historical_library.DB",Path(tmp)/"test.sqlite3"):
+            project=Path(tmp)/"IH-001";project.mkdir();(project/"Images").mkdir();(project/"OriginalImages").mkdir()
+            b=io.BytesIO();Image.new("RGB",(20,20),"red").save(b,format="PNG");data=normalized(b.getvalue())
+            candidate=dict(self.candidate(),original_digest=digest_image(data),method="commons")
+            with patch("historical_library.request",return_value=data):
+                downloaded,meta=acquire(candidate,project,"IH-001.01.01")
+            self.assertEqual(downloaded,data)
+            (project/"Images"/"IH-001.01.01.png").write_bytes(data)
+            import hashlib,json
+            (project/"ImageGenerated.json").write_text(json.dumps({"IH-001.01.01":{"sha":hashlib.sha256(data).hexdigest(),"approved":True,"provenance":meta}}),encoding="utf8")
+            rows=export_attribution(project);self.assertEqual(rows[0]["license"],"CC BY 4.0")
+            with self.assertRaises(ValueError):acquire(candidate,project,"IH-001.01.02")
 
 if __name__=="__main__":
     unittest.main()

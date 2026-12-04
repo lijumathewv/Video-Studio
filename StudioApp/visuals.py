@@ -23,10 +23,5 @@ def commons(query):
             return request(url,30000000),dict(source=i.get('descriptionurl'),creator=creator,license=license,query=q,title=page.get('title'),license_url=license_url,changes='Cropped and text overlay added',attribution_required=attribution)
     raise RuntimeError('No eligible public-domain, CC0 or CC BY image found; revise keywords or use fact card')
 def fact_card(e,ratio):
-    w,h=(1920,1080) if ratio=='16:9' else (1080,1920)
-    im=Image.new('RGB',(w,h),'#252b30');d=ImageDraw.Draw(im)
-    d.rectangle((int(w*.05),int(h*.05),int(w*.95),int(h*.95)),outline='#b99a64',width=4)
-    d.line((int(w*.08),int(h*.48),int(w*.92),int(h*.48)),fill='#b99a64',width=4)
-    font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',int(w*.028))
-    d.text((int(w*.08),int(h*.55)), 'HISTORICAL CONTEXT',font=font,fill='#d6b77e')
-    buf=io.BytesIO();im.save(buf,format='PNG');return buf.getvalue(),dict(source='Original programmatic graphic',license='Original',method='fact_card')
+    from local_graphics import render
+    return render(e,ratio,"fact_card")

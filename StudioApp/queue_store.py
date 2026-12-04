@@ -1,9 +1,13 @@
 import sqlite3, os, json, time
 from pathlib import Path
 DB=Path(os.environ.get('STUDIO_DB',str(Path(__file__).with_name('studio.sqlite3'))))
+class ClosingConnection(sqlite3.Connection):
+    def __exit__(self,exc_type,exc_value,traceback):
+        try:return super().__exit__(exc_type,exc_value,traceback)
+        finally:self.close()
 def connect():
     DB.parent.mkdir(parents=True,exist_ok=True)
-    c=sqlite3.connect(DB,timeout=30); c.execute('CREATE TABLE IF NOT EXISTS render_jobs (id TEXT PRIMARY KEY, data TEXT)'); c.execute('CREATE TABLE IF NOT EXISTS host (id INTEGER PRIMARY KEY,data TEXT)'); return c
+    c=sqlite3.connect(DB,timeout=30,factory=ClosingConnection); c.execute('CREATE TABLE IF NOT EXISTS render_jobs (id TEXT PRIMARY KEY, data TEXT)'); c.execute('CREATE TABLE IF NOT EXISTS host (id INTEGER PRIMARY KEY,data TEXT)'); return c
 def put(j):
     with connect() as c:c.execute('INSERT OR REPLACE INTO render_jobs VALUES (?,?)',(j['id'],json.dumps(j)))
 def all_jobs():

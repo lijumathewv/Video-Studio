@@ -67,7 +67,7 @@ def inspect(p):
     errors += ['Missing voiceover: '+i[k] for k in sorted(i.keys()-v.keys())]+['Missing image: '+v[k] for k in sorted(v.keys()-i.keys())]
     return {'id':p.name,'channel':p.parent.parent.name,'counts':{k:len(files(p,k)) for k in EXT},'errors':errors,'images':[i[k] for k in sorted(i)],'outputs':sorted(f.name for f in (p/'Output').glob('*.mp4') if re.fullmatch(re.escape(p.name)+r'-v\d+\.\d+\.\d+\.mp4',f.name)), 'samples':sorted(f.name for f in (p/'Preview').glob('*.mp4'))}
 def db():
-    c=sqlite3.connect(DB); c.execute('CREATE TABLE IF NOT EXISTS settings (id TEXT PRIMARY KEY, data TEXT)'); return c
+    c=connect(); c.execute('CREATE TABLE IF NOT EXISTS settings (id TEXT PRIMARY KEY, data TEXT)'); return c
 @app.get('/api/projects')
 def projects(): return [inspect(p) for p in all_projects()]
 @app.post('/api/projects/{pid}')
@@ -282,7 +282,8 @@ def cancel_job(jid:str):
 def interrupt_job(jid:str):
     with lock:
         j=jobs[jid]
-        if j['status']=='running' and time.time()-j.get('heartbeat',0)>120:j['status']='interrupted';put(j)
+        if j['status']=='running' and time.time()-j.get('heartbeat',0)>120:
+            j.update(status='failed',stage='failed',finished=time.time(),lines=(j.get('lines',[])+['Worker heartbeat timed out'])[-500:]);put(j)
         return j
 from tts import Script, Request as TTSRequest, voices, validate_script, stem, existing_audio, audio_status
 @app.get('/api/health/tts')
@@ -373,11 +374,14 @@ def provider_put(pid:str,p:Profile):
 @app.get('/api/images/{pid}')
 def image_script(pid:str):
     p=existing(pid); d=load_production(p)
-    return {'script':d.model_dump() if d else None,'configured':bool(provider_load(pid) and provider_load(pid).authorized),'status':{image_key(p,e):image_status(p,e,d.aspectRatio,d.visualMethod) for e in d.entries} if d else {},'files':[f.name for f in files(p,'Images')],'records':image_records(p)}
+    return {'script':d.model_dump() if d else None,'configured':bool(provider_load(pid) and provider_load(pid).authorized),'status':{image_key(p,e):image_status(p,e,d.aspectRatio,d.visualMethod,d.sourcePriorities,d.fallbackMethods,d.visualTemplate) for e in d.entries} if d else {},'files':[f.name for f in files(p,'Images')],'records':image_records(p)}
 @app.put('/api/images/{pid}')
 def image_save(pid:str,d:Production,import_narration:bool=False):
     p=existing(pid)
     if d.videoId!=pid:raise HTTPException(400,'Video ID mismatch')
+    from visual_templates import default_template,merge
+    try:merge(default_template(),d.visualTemplate)
+    except ValueError as exc:raise HTTPException(400,str(exc))
     short=d.videoType=='short'; keys={(e.scene,e.image) for e in d.entries}
     if not keys or len(keys)!=len(d.entries) or d.aspectRatio!=('9:16' if short else '16:9') or any({i for n,i in keys if n==scene}!=set(range(1,2 if short else 4)) for scene in range(1,max(n for n,i in keys)+1)):raise HTTPException(400,'Invalid scene grouping or aspect ratio')
     with lock:
@@ -387,6 +391,27 @@ def image_save(pid:str,d:Production,import_narration:bool=False):
         if import_narration and all(e.text.strip() for e in d.entries):
             narration=Script(voice=d.voice,speed=d.speed,entries=[e.model_dump() for e in d.entries]);atomic_json(p/'Narration.json',narration.model_dump())
     return image_script(pid)
+@app.post('/api/images/{pid}/non-ai/preview')
+def image_non_ai_preview(pid:str,d:dict):
+    p=existing(pid);production=load_production(p)
+    if not production:raise HTTPException(400,'Save Production JSON before importing visual settings')
+    from non_ai_import import NonAIImport,merge_visuals
+    try:
+        patch=NonAIImport(**d);merged,preview=merge_visuals(production,patch)
+        preview['result']=merged.model_dump()
+        return preview
+    except (ValueError,TypeError) as exc:raise HTTPException(400,str(exc))
+@app.post('/api/images/{pid}/non-ai/apply')
+def image_non_ai_apply(pid:str,d:dict):
+    p=existing(pid);production=load_production(p)
+    if not production:raise HTTPException(400,'Save Production JSON before importing visual settings')
+    from non_ai_import import NonAIImport,merge_visuals
+    try:merged,preview=merge_visuals(production,NonAIImport(**d))
+    except (ValueError,TypeError) as exc:raise HTTPException(400,str(exc))
+    with lock:
+        if any(j['project']==pid and j['status'] in ('queued','running') for j in jobs.values()):raise HTTPException(409,'Project busy')
+        atomic_json(p/'Production.json',merged.model_dump())
+    return {'preview':preview,**image_script(pid)}
 @app.post('/api/images/{pid}/generate')
 def image_enqueue(pid:str,r:Generate):
     p=existing(pid);d=load_production(p)
@@ -402,7 +427,8 @@ def image_enqueue(pid:str,r:Generate):
             cloud=[e for e in entries if (e.visualMethod if e.visualMethod!='inherit' else d.visualMethod)=='cloud']
             if cloud:check_budget(pid,cloud)
         except RuntimeError as e:raise HTTPException(400,str(e))
-        j=dict(id=uuid.uuid4().hex,project=pid,kind='imagegen',status='queued',lines=[],current=0,total=len(entries),created=time.time(),settings=dict(backend='linux',mode=r.mode,ratio=d.aspectRatio,visualMethod=d.visualMethod,period=d.period,visualTab=r.visualTab,refreshSearch=r.refreshSearch,entries=[e.model_dump() for e in entries]));put(j);return j
+        metrics=dict(requested=len(entries),successful=0,failed=0,historical_retrieval=0,local_generation=0,fallback_count=0)
+        j=dict(id=uuid.uuid4().hex,project=pid,kind='imagegen',status='queued',lines=[],current=0,total=len(entries),created=time.time(),metrics=metrics,results=[],settings=dict(backend='linux',mode=r.mode,ratio=d.aspectRatio,visualMethod=d.visualMethod,sourcePriorities=d.sourcePriorities,fallbackMethods=d.fallbackMethods,visualTemplate=d.visualTemplate,period=d.period,visualTab=r.visualTab,refreshSearch=r.refreshSearch,entries=[e.model_dump() for e in entries]));put(j);return j
 @app.post('/api/images/{pid}/approve/{name}')
 def approve_image(pid:str,name:str):
     p=existing(pid);d=load_production(p)
@@ -421,9 +447,14 @@ def approve_image(pid:str,name:str):
             if not original.is_file() or prior.get('sha')!=hashlib.sha256(old[0].read_bytes()).hexdigest():raise HTTPException(409,'Image changed; regenerate before approving provenance')
             try:remember(normalized(original.read_bytes()),meta)
             except ValueError as exc:raise HTTPException(400,str(exc))
+        for component in meta.get('components',[]):
+            digest=component.get('original_digest','');cached=p/'Cache'/'CollageComponents'/(digest+'.png')
+            if digest and cached.is_file():
+                try:remember(normalized(cached.read_bytes()),component)
+                except ValueError as exc:raise HTTPException(400,str(exc))
         r=image_records(p)
         if prior.get('sha')!=hashlib.sha256(old[0].read_bytes()).hexdigest():r.pop(name,None)
-        r[name]={**r.get(name,{}),'key':image_fingerprint(e,d.aspectRatio,d.visualMethod),'sha':hashlib.sha256(old[0].read_bytes()).hexdigest(),'approved':True};atomic_json(p/'ImageGenerated.json',r)
+        r[name]={**r.get(name,{}),'key':image_fingerprint(e,d.aspectRatio,d.visualMethod,d.sourcePriorities,d.fallbackMethods,d.visualTemplate),'sha':hashlib.sha256(old[0].read_bytes()).hexdigest(),'approved':True};atomic_json(p/'ImageGenerated.json',r)
         export_attribution(p)
     return image_script(pid)
 
@@ -466,7 +497,7 @@ def ai_override_put(pid:str,key:str,d:dict):
 def retry_job(jid:str):
     import copy
     old=job(jid)
-    if old['status'] not in ('failed','cancelled','interrupted'):raise HTTPException(409,'Job is not retryable')
+    if old['status'] not in ('failed','partial_failure','cancelled','interrupted'):raise HTTPException(409,'Job is not retryable')
     pid=old['project'];p=existing(pid);settings=copy.deepcopy(old['settings']);kind=old.get('kind')
     settings['mode']=get_settings(pid)['mode']
     if kind=='tts':
@@ -480,7 +511,8 @@ def retry_job(jid:str):
         from imagegen import Entry
         settings['refreshSearch']=True
         from providers import check_budget
-        failed={line.split(' FAILED: ',1)[0] for line in old.get('lines',[]) if ' FAILED: ' in line}
+        failed={row.get('key') for row in old.get('results',[]) if row.get('status')=='failed'}
+        failed.update(line.split(' FAILED: ',1)[0] for line in old.get('lines',[]) if ' FAILED: ' in line)
         entries=[Entry(**e) for i,e in enumerate(settings['entries']) if i>=old.get('current',0) or image_key(p,Entry(**e)) in failed]
         if not entries:raise HTTPException(400,'No unfinished images')
         try:
@@ -496,12 +528,59 @@ def retry_job(jid:str):
     else:return render(pid,Settings(**settings))
     with lock:
         if any(j['project']==pid and j['status'] in ('queued','running') for j in jobs.values()):raise HTTPException(409,'Project busy')
-        j=dict(id=uuid.uuid4().hex,project=pid,kind=kind,status='queued',lines=[],current=0,total=total,created=time.time(),settings=settings);put(j);return j
+        metrics=dict(requested=total,successful=0,failed=0,historical_retrieval=0,local_generation=0,fallback_count=0) if kind=='imagegen' else None
+        j=dict(id=uuid.uuid4().hex,project=pid,kind=kind,status='queued',lines=[],current=0,total=total,created=time.time(),settings=settings)
+        if metrics is not None:j.update(metrics=metrics,results=[])
+        put(j);return j
 
 @app.get('/api/channels')
 def list_channels():return channels.listing()
 @app.post('/api/channels')
 def new_channel(d:dict):return channels.create(str(d.get('name','')))
+@app.get('/api/visual-template/{pid}')
+def visual_template_get(pid:str):
+    existing(pid)
+    from visual_templates import get_channel
+    channel_id=channels.channel(pid)
+    production=load_production(project(pid))
+    return {'channel':channel_id,'template':get_channel(channel_id),'projectOverride':production.visualTemplate if production else {}}
+@app.put('/api/visual-template/{pid}')
+def visual_template_put(pid:str,d:dict):
+    existing(pid)
+    if any(j['project']==pid and j['status'] in ('queued','running') for j in jobs.values()):raise HTTPException(409,'Project busy')
+    from visual_templates import save_channel
+    try:return {'channel':channels.channel(pid),'template':save_channel(channels.channel(pid),d)}
+    except ValueError as exc:raise HTTPException(400,str(exc))
+@app.get('/api/historical/sources')
+def historical_sources():
+    from museum_search import status as met_status
+    from smithsonian_search import status as smithsonian_status
+    return [
+        {'id':'library','name':'Approved historical image library','available':True,'configured':True,'message':'Local'},
+        {'id':'commons','name':'Wikimedia Commons','available':True,'configured':True,'message':'Live availability checked during search'},
+        met_status(),smithsonian_status(),
+    ]
+@app.put('/api/historical/smithsonian-key')
+def historical_smithsonian_key(d:dict):
+    if any(j['status'] in ('queued','running') for j in jobs.values()):raise HTTPException(409,'Wait for jobs to finish')
+    value=str(d.get('api_key','')).strip()
+    if value and (len(value)<8 or len(value)>500):raise HTTPException(400,'Invalid Smithsonian API key')
+    store_credential('smithsonian',value)
+    return {'saved':True,'configured':bool(value)}
+@app.post('/api/historical/sources/{provider}/check')
+def historical_source_check(provider:Literal['commons','met','smithsonian']):
+    try:
+        if provider=='commons':
+            from commons_search import fetch_query
+            fetch_query('history',True)
+        elif provider=='met':
+            from museum_search import search_met
+            search_met('history',refresh=True,limit=1)
+        else:
+            from smithsonian_search import search_smithsonian
+            search_smithsonian('history',refresh=True,limit=1)
+        return {'available':True}
+    except (RuntimeError,OSError,ValueError) as exc:return {'available':False,'message':str(exc)}
 @app.post('/api/source/update/{pid}')
 def source_update(pid:str,s:Source):
     import tempfile
@@ -530,7 +609,7 @@ def historical_search(pid:str,name:str,refresh:bool=False):
     p=existing(pid);d=load_production(p)
     e=next((e for e in d.entries if image_key(p,e)==name),None) if d else None
     if not e:raise HTTPException(404,'Entry missing')
-    if (e.visualMethod if e.visualMethod!='inherit' else d.visualMethod)!='commons':raise HTTPException(400,'Select Commons visual method')
+    if (e.visualMethod if e.visualMethod!='inherit' else d.visualMethod) not in ('commons','auto'):raise HTTPException(400,'Select automatic or historical-source visual method')
     try:return discover(p,e,d.period,refresh)
     except (ValueError,OSError,RuntimeError) as exc:raise HTTPException(502,str(exc))
 
