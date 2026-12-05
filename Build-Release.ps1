@@ -5,7 +5,7 @@ $destinationPath = [IO.Path]::GetFullPath($Destination)
 $stage = Join-Path ([IO.Path]::GetTempPath()) ('VideoStudio-v068-release-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage | Out-Null
 try {
-    robocopy $root $stage /E /R:1 /W:1 /XD '.git' '.venv' 'node_modules' 'dist' '__pycache__' 'Projects' 'Data' /XF '.env' '*.sqlite*' '*.db*' '*.log' '*.pyc' '*.key' '*.pem' '*.zip' '*.bak' '*.tmp' '*~'
+    robocopy $root $stage /E /R:1 /W:1 /XD '.git' '.venv' 'node_modules' 'dist' '__pycache__' 'Projects' 'Data' 'Logs' /XF '.env' '*.sqlite*' '*.db*' '*.log' '*.pyc' '*.key' '*.pem' '*.zip' '*.bak' '*.tmp' '*~'
     if ($LASTEXITCODE -ge 8) { throw 'Release staging failed.' }
     if (Test-Path -LiteralPath $destinationPath) { throw 'Destination already exists: ' + $destinationPath }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
