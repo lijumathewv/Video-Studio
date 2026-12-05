@@ -1,1 +1,2 @@
-Unregister-ScheduledTask -TaskName 'IndianHistoryStudioHost' -Confirm:$false
+$ErrorActionPreference = 'Stop'
+& (Join-Path $PSScriptRoot 'Uninstall-Worker.ps1')

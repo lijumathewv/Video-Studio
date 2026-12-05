@@ -1,4 +1,5 @@
-import os,sys,time,json,urllib.request,subprocess,threading,re,shutil,ctypes
+import os,sys,time,json,urllib.request,subprocess,threading,re,shutil,ctypes,logging,atexit
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from types import SimpleNamespace
 from finish import finish, probe
@@ -8,24 +9,47 @@ ROOT=Path(__file__).resolve().parent.parent
 BACKEND='windows' if os.name=='nt' else 'linux'
 URL=os.getenv('STUDIO_URL','http://127.0.0.1:8766' if BACKEND=='windows' else 'http://web:8765')+'/api/'
 from storage import ROOT as PROJECTS, locate
+WORKER_STARTED=time.time()
+MIN_AVAILABLE_RAM_GIB=max(.5,float(os.getenv('STUDIO_MIN_AVAILABLE_RAM_GIB','2.0')))
+logger=logging.getLogger('video-studio-worker')
+logger.setLevel(logging.INFO)
+try:
+    log_dir=Path(os.environ.get('STUDIO_DB',str(ROOT/'StudioApp'/'studio.sqlite3'))).parent/'Logs'
+    log_dir.mkdir(parents=True,exist_ok=True)
+    handler=RotatingFileHandler(log_dir/f'{BACKEND}-worker.log',maxBytes=5*1024*1024,backupCount=5,encoding='utf-8')
+    handler.setFormatter(logging.Formatter('%(asctime)s %(levelname)s process_id=%(process)d %(message)s'))
+    logger.addHandler(handler)
+except Exception:
+    logging.basicConfig(level=logging.INFO)
+def log_event(message,level=logging.INFO):
+    logger.log(level,message)
+    print(message,flush=True)
+atexit.register(lambda: logger.info('worker shutdown process_id=%s',os.getpid()))
 def api(path,data=None):
     req=urllib.request.Request(URL+path,data=json.dumps(data).encode() if data is not None else None,headers={'Content-Type':'application/json'})
     with urllib.request.urlopen(req,timeout=10) as r:return json.load(r)
-host_metrics={};capabilities={'qsv':False,'cpu_fallback':True}
+host_metrics={};capabilities={'qsv':False,'cpu_fallback':True};monitor_initialized=threading.Event()
+def retry_delay(failures):return min(60,max(5,5*(2**min(max(0,failures-1),4))))
 def monitor():
     import psutil
     class Input(ctypes.Structure):_fields_=[('cbSize',ctypes.c_uint),('dwTime',ctypes.c_uint)]
-    since=None
+    since=None;failures=0
     global host_metrics
     while True:
         try:
             cpu=psutil.cpu_percent(interval=1); ram=psutil.virtual_memory().available/2**30; battery=psutil.sensors_battery(); ac=battery is None or battery.power_plugged
             i=Input(ctypes.sizeof(Input),0);ok=ctypes.windll.user32.GetLastInputInfo(ctypes.byref(i));idle=((ctypes.windll.kernel32.GetTickCount()-i.dwTime)&0xffffffff)/1000 if ok else 0
+            memory_ok=ram>=MIN_AVAILABLE_RAM_GIB
             good=cpu<20 and ram>=4 and ac;since=(since or time.monotonic()) if good else None
             waited=time.monotonic()-since if since else 0
-            host_metrics=dict(cpu=cpu,ram=ram,ac=ac,idle=idle,waited=waited,ready=bool(waited>=300 and idle>=300),**capabilities)
+            host_metrics=dict(cpu=cpu,ram=ram,ac=ac,idle=idle,waited=waited,ready=bool(waited>=300 and idle>=300),available=memory_ok,memory_ok=memory_ok,memory_threshold_gib=MIN_AVAILABLE_RAM_GIB,maintenance=False,backend_online=True,reconnect_failures=failures,worker_pid=os.getpid(),supervisor_pid=int(os.getenv('STUDIO_SUPERVISOR_PID','0') or 0),worker_started=WORKER_STARTED,**capabilities)
             api('host',host_metrics)
-        except Exception as e:print('Monitor:',e,flush=True)
+            monitor_initialized.set()
+            if failures:log_event(f'Backend heartbeat restored after {failures} failures')
+            failures=0
+        except Exception as e:
+            failures+=1
+            if failures==1 or failures%6==0:log_event(f'Backend heartbeat unavailable attempt={failures}: {e}',logging.WARNING)
         time.sleep(9)
 def execute_tts(j):
     from tts import Entry, generate, stem
@@ -164,18 +188,28 @@ def readiness():
     enc=subprocess.check_output(['ffmpeg','-hide_banner','-encoders'],text=True)
     if 'libx264' not in enc:raise RuntimeError('libx264 unavailable')
     capabilities.update(qsv='h264_qsv' in enc,cpu_fallback=True)
+    log_event(f"Capabilities qsv={capabilities['qsv']} cpu_fallback={capabilities['cpu_fallback']}")
     if not PROJECTS.is_dir():raise RuntimeError('Projects unavailable')
     api('jobs')
 def main():
-    if BACKEND=='windows':threading.Thread(target=monitor,daemon=True).start()
-    ready=False
+    log_event(f'Worker startup backend={BACKEND} python={sys.executable} url={URL[:-5]} minimum_available_ram_gib={MIN_AVAILABLE_RAM_GIB}')
+    if BACKEND=='windows':
+        threading.Thread(target=monitor,daemon=True).start()
+        while not monitor_initialized.wait(15):log_event('Waiting for initial Windows resource sample before claiming work',logging.WARNING)
+    ready=False;failures=0
     while True:
         try:
             if not ready:
-                readiness();ready=True;print("Worker prerequisites verified",flush=True)
+                readiness();ready=True;log_event('Worker prerequisites verified')
             j=api('worker/claim',{'backend':BACKEND})
+            if failures:log_event(f'Backend job connection restored after {failures} failures')
+            failures=0
             if j:execute(j)
-        except Exception as e:print(e,flush=True)
-        time.sleep(5)
+            time.sleep(5)
+        except Exception as e:
+            failures+=1
+            delay=retry_delay(failures)
+            if failures==1 or failures%6==0:log_event(f'Worker reconnect attempt={failures} delay_seconds={delay}: {e}',logging.WARNING)
+            time.sleep(delay)
 
 if __name__=='__main__':main()

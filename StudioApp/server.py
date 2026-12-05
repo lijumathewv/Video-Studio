@@ -256,15 +256,20 @@ def host_update(data:dict):
 def host_status():
     with connect() as c:r=c.execute('SELECT data FROM host WHERE id=1').fetchone()
     h=json.loads(r[0]) if r else {}
-    h['online']=bool(h and time.time()-h.get('seen',0)<30)
+    age=max(0,time.time()-h.get('seen',0)) if h else None
+    h['heartbeat_age_seconds']=round(age,1) if age is not None else None
+    h['online']=bool(h and age<30)
     if not h['online']:h['ready']=False
+    h['worker_available']=bool(h['online'] and h.get('available',True) and not h.get('maintenance',False))
+    h['availability']='maintenance' if h.get('maintenance') else 'offline' if not h['online'] else 'low_memory' if not h.get('available',True) else 'ready' if h.get('ready') else 'online_waiting'
     return h
 @app.post('/api/worker/claim')
 def worker_claim(data:dict):
-    h=host_status(); ready=bool(h.get('ready') and time.time()-h.get('seen',0)<30)
+    h=host_status(); ready=bool(h.get('ready') and h.get('online'))
+    available=bool(h.get('worker_available',True)) if data['backend']=='windows' else True
     with lock:
         if preview_lock.locked():return None
-        return claim(data['backend'],ready)
+        return claim(data['backend'],ready,available)
 @app.post('/api/worker/update/{jid}')
 def worker_update(jid:str,data:dict):
     with lock:

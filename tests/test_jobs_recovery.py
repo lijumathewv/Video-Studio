@@ -6,6 +6,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "StudioApp"))
 import worker
+import queue_store
+import server
 
 
 class JobAndRecoveryTests(unittest.TestCase):
@@ -47,15 +49,59 @@ class JobAndRecoveryTests(unittest.TestCase):
         self.assertEqual(state["metrics"]["failed"], 1)
         self.assertEqual(state["results"][1]["failureReason"], "failed entry")
 
-    def test_windows_recovery_script_has_mutex_bounded_restart_and_external_log(self):
+    def test_windows_recovery_scripts_cover_supervisor_watchdog_and_maintenance(self):
         root = Path(__file__).resolve().parents[1]
         script = (root / "Start-WorkerBackground.ps1").read_text(encoding="utf-8-sig")
         self.assertIn("VideoStudioHostWorker", script)
-        self.assertIn("Start-Sleep -Seconds 30", script)
+        self.assertIn("AbandonedMutexException", script)
+        self.assertIn("windows-worker-supervisor.pid", script)
+        self.assertIn("python_resolved", script)
+        self.assertIn("worker_restart_scheduled", script)
         self.assertIn("STUDIO_DB", script)
         install = (root / "Install-Worker.ps1").read_text(encoding="utf-8-sig")
         self.assertIn("IndianHistoryStudioHost", install)
+        self.assertIn("IndianHistoryStudioHostWatchdog", install)
+        self.assertIn("RepetitionInterval", install)
         self.assertIn("-RestartCount", install)
+        watchdog = (root / "Watch-Worker.ps1").read_text(encoding="utf-8-sig")
+        self.assertIn("Start-ScheduledTask", watchdog)
+        self.assertIn("windows-worker.maintenance", watchdog)
+        maintenance = (root / "Stop-WorkerForMaintenance.ps1").read_text(encoding="utf-8-sig")
+        self.assertIn("intentional maintenance", maintenance)
+
+    def test_reconnect_delay_is_bounded(self):
+        self.assertEqual([worker.retry_delay(i) for i in range(1, 7)], [5, 10, 20, 40, 60, 60])
+
+    def test_low_memory_blocks_immediate_windows_job_without_dequeuing(self):
+        previous = queue_store.DB
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                queue_store.DB = Path(folder) / "queue.sqlite3"
+                job = {"id": "low-memory", "status": "queued", "settings": {"backend": "windows", "mode": "immediate"}}
+                queue_store.put(job)
+                self.assertIsNone(queue_store.claim("windows", ready=False, available=False))
+                self.assertEqual(queue_store.all_jobs()[0]["status"], "queued")
+                claimed = queue_store.claim("windows", ready=False, available=True)
+                self.assertEqual(claimed["status"], "running")
+        finally:
+            queue_store.DB = previous
+
+    def test_host_status_reports_age_pids_and_availability_reason(self):
+        previous = queue_store.DB
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                queue_store.DB = Path(folder) / "host.sqlite3"
+                server.host_update({"available": False, "ready": True, "worker_pid": 123, "supervisor_pid": 456})
+                state = server.host_status()
+                self.assertTrue(state["online"])
+                self.assertFalse(state["worker_available"])
+                self.assertEqual(state["availability"], "low_memory")
+                self.assertEqual(state["worker_pid"], 123)
+                self.assertLess(state["heartbeat_age_seconds"], 2)
+                server.host_update({"maintenance": True})
+                self.assertEqual(server.host_status()["availability"], "maintenance")
+        finally:
+            queue_store.DB = previous
 
 
 if __name__ == "__main__":

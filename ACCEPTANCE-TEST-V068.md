@@ -14,10 +14,18 @@ Record tester, date, commit, ZIP SHA-256, Docker versions, Windows version, and 
 - [ ] Compose project `indian-history-studio` is healthy at `http://localhost:8766`.
 - [ ] `indian-history-tts` is reachable through `indian-history-tts-net` and narration preview/generation works.
 - [ ] Scheduled task name is exactly `IndianHistoryStudioHost`; duplicate starts are prevented.
-- [ ] Killing the worker child causes a bounded automatic restart and the external log records it.
-- [ ] Docker restart and Windows restart restore web, Linux worker, Windows heartbeat, and queue processing.
+- [ ] Companion task `IndianHistoryStudioHostWatchdog` runs every minute under the same interactive user.
+- [ ] Heartbeat remains continuously online for at least 15 minutes; record minimum/maximum heartbeat age.
+- [ ] Killing the worker child causes a bounded automatic restart and records old/new PIDs, exit code, and measured recovery time.
+- [ ] Killing the PowerShell supervisor causes watchdog recovery without starting a duplicate worker; record measured recovery time.
+- [ ] Docker shutdown leaves the native worker retrying; Docker restart restores heartbeat without manual worker startup.
+- [ ] `Stop-WorkerForMaintenance.ps1` prevents watchdog restart for at least two watchdog intervals; `Start-WorkerAfterMaintenance.ps1` restores it.
+- [ ] Below the RAM safety threshold, heartbeat remains current and immediate/idle Windows render jobs remain queued.
+- [ ] Docker restart and Windows restart plus user logon restore web, Linux worker, Windows heartbeat, and queue processing.
 - [ ] Host reports Intel `h264_qsv`; a sample render uses QSV. CPU-only selection and automatic CPU fallback also work.
 - [ ] Immediate and idle policies work; only one global heavy job runs at a time.
+
+Record commands, timestamps, old/new process IDs, recovery duration, logs, and result for every recovery test. Use `WINDOWS-WORKER-RECOVERY-V068.md`; do not mark an item passed from static inspection alone.
 
 ## Historical retrieval
 

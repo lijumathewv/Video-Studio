@@ -14,7 +14,7 @@ Version 0.6.8 completes the non-AI historical visual workflow while retaining sc
 - Structured fallback sequences that skip methods missing required author data and never replace an explicit manual candidate.
 - Channel templates and project overrides with cross-platform fonts and optional channel assets.
 - Safe visual-only import, full import/export, bulk selection, regeneration, approval, and detailed transformation results.
-- Worker recovery with the `IndianHistoryStudioHost` task, a named single-instance mutex, bounded restart delay, heartbeat, external logs, QSV reporting, and CPU fallback.
+- Two-layer Windows recovery with the `IndianHistoryStudioHost` supervisor and `IndianHistoryStudioHostWatchdog`, abandoned-mutex handling, orphan adoption, bounded restart/reconnect delays, intentional maintenance state, rotating external logs, PIDs/exit codes, heartbeat-age diagnostics, QSV reporting, and CPU fallback.
 
 ## Verified locally
 
@@ -22,6 +22,8 @@ Version 0.6.8 completes the non-AI historical visual workflow while retaining sc
 - TypeScript type checking and frontend production build.
 - Credential-free live Met v1.1 and Wikimedia searches.
 - Docker/Compose and clean-extraction validation are recorded in the final release report when executed.
+
+The worker remains an interactive-logon task because idle detection uses the signed-in user's session. It does not run before logon, does not use `SYSTEM`, and does not store a Windows password. See `WINDOWS-WORKER-RECOVERY-V068.md` for deployment and measured recovery tests.
 
 ## Environment-dependent acceptance
 

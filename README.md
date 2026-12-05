@@ -11,7 +11,7 @@ Video Studio is a local, channel-independent production system for educational a
 - Persistent channel templates with project overrides, safe areas, colours, fonts, logos, and watermarks.
 - Schema 1.0 Production JSON plus visual-only import preview/apply that cannot overwrite narration.
 - Detailed queued/running/completed/fallback/partial/failed/cancelled reporting.
-- Native worker heartbeat, single-instance recovery wrapper, scheduled startup, QSV detection, and CPU fallback.
+- Native worker heartbeat, supervisor plus independent scheduled watchdog, maintenance-aware recovery, low-memory safety, QSV detection, and CPU fallback.
 
 No paid AI request is made by a Non-AI job. AI providers require separate configuration, budget settings, and explicit authorization.
 
@@ -31,6 +31,7 @@ Runtime databases, provider keys, media, projects, logs, and generated videos be
 - [release notes](RELEASE-NOTES-V068.md)
 - [upgrade and rollback](UPGRADE-V068.md)
 - [acceptance test](ACCEPTANCE-TEST-V068.md)
+- [Windows worker recovery and measured tests](WINDOWS-WORKER-RECOVERY-V068.md)
 - [Production JSON](docs/PRODUCTION-JSON-V068.md)
 - [Non-AI visuals](docs/NON-AI-VISUALS-V068.md)
 - [historical sources](docs/HISTORICAL-SOURCES-V068.md)

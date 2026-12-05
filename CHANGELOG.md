@@ -10,7 +10,7 @@
 - Added server-validated visual-only JSON preview/apply and complete schema 1.0 examples.
 - Added detailed transformation metrics and distinct completed-with-fallbacks and partial-failure states.
 - Hardened atomic image replacement and approved collage component reuse.
-- Hardened Windows worker importability, QSV reporting, duplicate-process prevention, scheduled recovery, and external logging.
+- Hardened Windows worker importability, QSV reporting, supervisor/child duplicate prevention, abandoned-mutex recovery, independent scheduled watchdog recovery, maintenance state, low-memory claim safety, heartbeat-age/PID diagnostics, and rotating external logging.
 - Expanded validation, documentation, CI, deployment, acceptance, and rollback material.
 
 ## 0.6.7

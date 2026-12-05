@@ -1,5 +1,7 @@
 # PowerShell 5.1 upgrade and rollback
 
+For the Windows supervisor/watchdog reliability correction, use the exact deployment and recovery commands in `WINDOWS-WORKER-RECOVERY-V068.md`. No database migration is introduced.
+
 Run these commands in an elevated Windows PowerShell 5.1 window. They are intentionally staged; Codex does not modify the production installation.
 
 ## 1. Variables and Git inspection
