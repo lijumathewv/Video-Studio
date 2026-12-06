@@ -2,6 +2,17 @@
 
 Record tester, date, commit, ZIP SHA-256, Docker versions, Windows version, and results. Do not approve an official release while any mandatory item fails.
 
+## Fresh installation and empty database
+
+- [ ] With a new empty runtime directory, `GET /api/host` returns HTTP 200 with `online=false`, `ready=false`, `worker_available=false`, and `heartbeat_age_seconds=null`.
+- [ ] Before the Windows worker starts, Linux immediate jobs can claim work and a Windows job remains queued.
+- [ ] The first Windows heartbeat changes the host to online; expiry changes it to offline; a later heartbeat restores it.
+- [ ] Missing, invalid, malformed, and far-future heartbeat timestamps do not return HTTP 500.
+- [ ] Empty `/api/projects` and `/api/channels` requests succeed without imported projects.
+- [ ] An upgraded host record without the newer availability fields remains readable.
+- [ ] On Intel hardware, `qsv=true` only after the executable probe succeeds. On AMD/non-QSV hardware, `qsv=false` with `cpu_fallback=true` is expected.
+- [ ] Follow `FRESH-INSTALL-CORRECTION-V068.md` on the AMD acceptance laptop and record the endpoint responses.
+
 ## Storage and upgrade
 
 - [ ] Pre-upgrade `.git`, `.env`, external SQLite/key, historical library, project directories, and representative media were backed up.

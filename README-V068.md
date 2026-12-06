@@ -2,6 +2,8 @@
 
 Version 0.6.8 completes the non-AI historical visual workflow while retaining schema 1.0 and existing storage layouts.
 
+Fresh installations safely report an offline Windows host before the first heartbeat, allowing the Linux worker and empty project/channel APIs to start normally. QSV availability means a real test encode succeeded, not merely that FFmpeg listed `h264_qsv`; systems without Intel QSV continue with CPU fallback.
+
 ## Implemented
 
 - Multiple explicit Wikimedia queries without deriving generic presentation headings when historical search terms exist.

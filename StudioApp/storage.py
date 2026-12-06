@@ -15,6 +15,7 @@ def ensure_channel(k,name):
     if not f.exists():f.write_text(json.dumps(dict(id=k,name=name),indent=2),encoding='utf8')
     return p/'Projects'
 def all_projects():
+    if not ROOT.is_dir():return
     for c in sorted(ROOT.iterdir()):
         if not CHANNEL.fullmatch(c.name) or not c.is_dir() or c.is_symlink():continue
         d=c/'Projects'

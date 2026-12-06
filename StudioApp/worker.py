@@ -30,6 +30,14 @@ def api(path,data=None):
     with urllib.request.urlopen(req,timeout=10) as r:return json.load(r)
 host_metrics={};capabilities={'qsv':False,'cpu_fallback':True};monitor_initialized=threading.Event()
 def retry_delay(failures):return min(60,max(5,5*(2**min(max(0,failures-1),4))))
+def qsv_probe(encoders):
+    if 'h264_qsv' not in encoders:return False,'encoder not listed'
+    command=['ffmpeg','-hide_banner','-loglevel','error','-f','lavfi','-i','color=c=black:s=128x72:r=1','-frames:v','1','-vf','format=nv12','-c:v','h264_qsv','-f','null','-']
+    try:
+        result=subprocess.run(command,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True,timeout=20)
+        if result.returncode==0:return True,''
+        return False,(result.stderr or 'QSV probe failed').strip()[-500:]
+    except Exception as exc:return False,str(exc)[-500:]
 def monitor():
     import psutil
     class Input(ctypes.Structure):_fields_=[('cbSize',ctypes.c_uint),('dwTime',ctypes.c_uint)]
@@ -187,8 +195,9 @@ def readiness():
     for exe in ('ffmpeg','ffprobe'):subprocess.run([exe,'-version'],stdout=subprocess.DEVNULL,check=True)
     enc=subprocess.check_output(['ffmpeg','-hide_banner','-encoders'],text=True)
     if 'libx264' not in enc:raise RuntimeError('libx264 unavailable')
-    capabilities.update(qsv='h264_qsv' in enc,cpu_fallback=True)
-    log_event(f"Capabilities qsv={capabilities['qsv']} cpu_fallback={capabilities['cpu_fallback']}")
+    qsv,error=qsv_probe(enc)
+    capabilities.update(qsv=qsv,qsv_encoder_listed='h264_qsv' in enc,qsv_probe_error=error,cpu_fallback=True)
+    log_event(f"Capabilities qsv={qsv} qsv_encoder_listed={capabilities['qsv_encoder_listed']} cpu_fallback={capabilities['cpu_fallback']}"+(f' qsv_probe_error={error}' if error else ''))
     if not PROJECTS.is_dir():raise RuntimeError('Projects unavailable')
     api('jobs')
 def main():

@@ -2,6 +2,8 @@
 
 For the Windows supervisor/watchdog reliability correction, use the exact deployment and recovery commands in `WINDOWS-WORKER-RECOVERY-V068.md`. No database migration is introduced.
 
+For the fresh-install host-status correction and the AMD laptop deployment commands, use `FRESH-INSTALL-CORRECTION-V068.md`.
+
 Run these commands in an elevated Windows PowerShell 5.1 window. They are intentionally staged; Codex does not modify the production installation.
 
 ## 1. Variables and Git inspection

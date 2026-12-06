@@ -2,6 +2,12 @@
 
 This package is an acceptance-test release. It must not be promoted to `main`, `develop`, or an official GitHub release until the Windows checklist passes.
 
+## Fresh-install correction
+
+An empty host table previously caused `/api/host` and `/api/worker/claim` to return HTTP 500 because a missing heartbeat age was compared with an integer after the response dictionary became truthy. Empty, missing, invalid, malformed, far-future, and expired heartbeat records now produce a stable offline response. Linux immediate jobs can claim work without a Windows heartbeat; Windows jobs remain queued until an eligible Windows heartbeat exists. Existing heartbeat records that predate the availability field remain compatible.
+
+QSV capability reporting now requires a successful one-frame `h264_qsv` encode. FFmpeg listing the encoder is reported separately and is no longer sufficient to mark QSV usable. CPU fallback is unchanged. AMD AMF support and LAN exposure are intentionally outside this correction.
+
 The release preserves schema 1.0, existing media naming (`VIDEO-ID.SCENE.IMAGE.png`), output naming (`VIDEO-ID-v0.6.8.mp4`), external storage, project resources, provider credentials, library data, and job policy. No destructive migration is included.
 
 Met HTTP 410 is resolved by the official v1.1 search migration. Smithsonian is optional and unavailable until a free api.data.gov key is stored through the UI; the key is encrypted in the external data directory and never exported.

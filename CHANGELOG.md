@@ -2,6 +2,8 @@
 
 ## 0.6.8
 
+- Fixed fresh-install `/api/host` and `/api/worker/claim` failures when no Windows heartbeat exists; invalid, missing, malformed, expired, maintenance, low-memory, and recovered states now return stable diagnostics.
+- Changed QSV readiness from encoder-list inspection to an actual one-frame `h264_qsv` execution probe while preserving CPU fallback.
 - Completed the historical Non-AI Visuals workflow and retained a separate optional AI tab.
 - Added official Met v1.1 and optional Smithsonian Open Access providers.
 - Added cached priority-based discovery, candidate previews, stable manual IDs, exact duplicate prevention, and complete attribution.

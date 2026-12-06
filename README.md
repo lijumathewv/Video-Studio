@@ -32,6 +32,7 @@ Runtime databases, provider keys, media, projects, logs, and generated videos be
 - [upgrade and rollback](UPGRADE-V068.md)
 - [acceptance test](ACCEPTANCE-TEST-V068.md)
 - [Windows worker recovery and measured tests](WINDOWS-WORKER-RECOVERY-V068.md)
+- [fresh-install correction and AMD laptop upgrade](FRESH-INSTALL-CORRECTION-V068.md)
 - [Production JSON](docs/PRODUCTION-JSON-V068.md)
 - [Non-AI visuals](docs/NON-AI-VISUALS-V068.md)
 - [historical sources](docs/HISTORICAL-SOURCES-V068.md)

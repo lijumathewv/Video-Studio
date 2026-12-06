@@ -1,4 +1,4 @@
-import time, os, sys, re, sqlite3, json, threading, subprocess, shutil, uuid
+import time, os, sys, re, sqlite3, json, threading, subprocess, shutil, uuid, math
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse, Response
@@ -255,11 +255,18 @@ def host_update(data:dict):
 @app.get('/api/host')
 def host_status():
     with connect() as c:r=c.execute('SELECT data FROM host WHERE id=1').fetchone()
-    h=json.loads(r[0]) if r else {}
-    age=max(0,time.time()-h.get('seen',0)) if h else None
+    try:h=json.loads(r[0]) if r else {}
+    except (TypeError,ValueError):h={}
+    if not isinstance(h,dict):h={}
+    seen=h.get('seen')
+    age=None
+    if isinstance(seen,(int,float)) and not isinstance(seen,bool) and math.isfinite(seen) and seen>0:
+        elapsed=time.time()-seen
+        if elapsed>=-300:age=max(0,elapsed)
+    if age is None:h.pop('seen',None)
     h['heartbeat_age_seconds']=round(age,1) if age is not None else None
-    h['online']=bool(h and age<30)
-    if not h['online']:h['ready']=False
+    h['online']=bool(age is not None and age<30)
+    h['ready']=bool(h.get('ready')) if h['online'] else False
     h['worker_available']=bool(h['online'] and h.get('available',True) and not h.get('maintenance',False))
     h['availability']='maintenance' if h.get('maintenance') else 'offline' if not h['online'] else 'low_memory' if not h.get('available',True) else 'ready' if h.get('ready') else 'online_waiting'
     return h
@@ -287,7 +294,9 @@ def cancel_job(jid:str):
 def interrupt_job(jid:str):
     with lock:
         j=jobs[jid]
-        if j['status']=='running' and time.time()-j.get('heartbeat',0)>120:
+        heartbeat=j.get('heartbeat')
+        heartbeat_valid=isinstance(heartbeat,(int,float)) and not isinstance(heartbeat,bool) and math.isfinite(heartbeat)
+        if j['status']=='running' and (not heartbeat_valid or time.time()-heartbeat>120):
             j.update(status='failed',stage='failed',finished=time.time(),lines=(j.get('lines',[])+['Worker heartbeat timed out'])[-500:]);put(j)
         return j
 from tts import Script, Request as TTSRequest, voices, validate_script, stem, existing_audio, audio_status
